@@ -1,0 +1,403 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ===== ENUMS =====
+enum UserRole {
+  ADMIN
+  MEMBER
+}
+enum MembershipStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+enum MemberStatus {
+  ACTIVE
+  SUSPENDED
+  RESIGNED
+}
+enum FundType {
+  GENERAL
+  ZAKAT
+  TEMPORARY
+}
+enum FundStatus {
+  ACTIVE
+  CLOSED
+}
+enum PaymentMethod {
+  PAYSTATION
+  CASH
+  BANK_TRANSFER
+  MOBILE_BANKING
+}
+enum TransactionKind {
+  DONATION
+  MEMBERSHIP_FEE
+  MONTHLY_CONTRIBUTION
+  EXPENSE
+  DISTRIBUTION
+  FUND_CLOSURE_TRANSFER
+}
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REVERSED
+}
+enum LedgerDirection {
+  CREDIT
+  DEBIT
+}
+enum FeeKind {
+  MONTHLY_CONTRIBUTION
+  MEMBERSHIP_FEE
+}
+
+// ===== USERS =====
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String?                      // null until invite link used; login rejects null
+  role         UserRole @default(MEMBER)
+  image        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberProfile        MemberProfile?
+  application          MembershipApplication?  @relation("ApplicationMember")
+  passwordTokens       PasswordToken[]
+  contributions        Contribution[]
+  transactions         Transaction[]           @relation("TransactionMember")
+  recordedTransactions Transaction[]           @relation("TransactionRecorder")
+  reviewedApplications MembershipApplication[] @relation("ApplicationReviewer")
+  statusChangesMade    MemberStatusChange[]    @relation("StatusChangedBy")
+  auditLogs            AuditLog[]
+}
+
+model PasswordToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  purpose   String                          // INVITE | RESET
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+// ===== MEMBERSHIP =====
+model MemberProfile {
+  id                     String       @id @default(cuid())
+  userId                 String       @unique
+  user                   User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  memberId               String       @unique         // KWO-YYYY-NNNN from Counter "member:YYYY"
+  status                 MemberStatus @default(ACTIVE) // current status (history in MemberStatusChange)
+  phone                  String?
+  address                String?
+  nidNumber              String?
+  occupation             String?
+  photoPublicId          String?                       // Cloudinary authenticated asset, copied from application
+  joinDate               DateTime     @default(now())
+  contributionStartMonth DateTime     @db.Date        // Dhaka month of approval
+  membershipFeeTxId      String?      @unique         // set when fee paid; cleared if reversed
+
+  statusChanges MemberStatusChange[]
+}
+
+model MemberStatusChange {
+  id              String        @id @default(cuid())
+  memberProfileId String
+  memberProfile   MemberProfile @relation(fields: [memberProfileId], references: [id], onDelete: Restrict)
+  status          MemberStatus
+  effectiveFrom   DateTime      @db.Date             // Dhaka date
+  reason          String?
+  changedById     String?
+  changedBy       User?         @relation("StatusChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+  createdAt       DateTime      @default(now())
+
+  @@index([memberProfileId, effectiveFrom])
+}
+
+model MembershipApplication {
+  id               String           @id @default(cuid())
+  status           MembershipStatus @default(PENDING)
+  fullName         String
+  email            String
+  phone            String
+  address          String
+  nidNumber        String
+  occupation       String
+  reason           String?
+  nidPhotoPublicId String?
+  photoPublicId    String?
+  statusTokenHash  String           @unique
+  rejectionReason  String?
+  reviewedById     String?
+  reviewedBy       User?            @relation("ApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt       DateTime?
+  memberUserId     String?          @unique              // user created on approval
+  memberUser       User?            @relation("ApplicationMember", fields: [memberUserId], references: [id], onDelete: SetNull)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([status, createdAt])
+  @@index([email])
+  @@index([nidNumber])
+}
+
+// ===== FUNDS & FEES =====
+model Fund {
+  id           String     @id @default(cuid())
+  slug         String     @unique
+  name         String
+  type         FundType
+  status       FundStatus @default(ACTIVE)
+  isSystem     Boolean    @default(false)   // GENERAL, ZAKAT: never closed/deleted
+  description  String?
+  targetAmount Decimal?   @db.Decimal(12, 2)
+  startDate    DateTime   @default(now())
+  endDate      DateTime?
+  closedAt     DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  transactions      Transaction[] @relation("TransactionFund")
+  incomingTransfers Transaction[] @relation("TransferTarget")
+  ledgerEntries     LedgerEntry[]
+  // No collectedAmount: balance = SUM(ledger)
+}
+
+model FeeSetting {
+  id            String   @id @default(cuid())
+  kind          FeeKind
+  amount        Decimal  @db.Decimal(12, 2)
+  effectiveFrom DateTime @db.Date            // monthly: first day of month; membership: any date
+  createdById   String?
+  createdAt     DateTime @default(now())
+
+  @@unique([kind, effectiveFrom])
+}
+
+// ===== TRANSACTIONS =====
+model Transaction {
+  id        String            @id @default(cuid())
+  receiptNo String?           @unique         // KWO-R-2026-000123, assigned when COMPLETED (not for reversals)
+  kind      TransactionKind
+  status    TransactionStatus @default(PENDING)
+  method    PaymentMethod
+  fundId    String
+  fund      Fund              @relation("TransactionFund", fields: [fundId], references: [id])
+  counterFundId String?                       // only FUND_CLOSURE_TRANSFER (always General)
+  counterFund   Fund?         @relation("TransferTarget", fields: [counterFundId], references: [id])
+  amount    Decimal           @db.Decimal(12, 2)
+
+  memberUserId String?
+  member       User?   @relation("TransactionMember", fields: [memberUserId], references: [id], onDelete: SetNull)
+  donorName    String?
+  donorEmail   String?
+  donorPhone   String?
+  isAnonymous  Boolean @default(false)         // admin-only hint; members never see donor data
+
+  counterpartyName String?                     // vendor / beneficiary
+  category         String?
+  purpose          String?
+
+  gatewayInvoice String? @unique
+  gatewayTrxId   String?
+  gatewayPayload Json?
+  idempotencyKey String? @unique               // created per form to block double submit
+
+  recordedById String?
+  recordedBy   User?     @relation("TransactionRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+  occurredOn   DateTime  @db.Date              // Dhaka date money moved
+  note         String?
+
+  reversalOfId   String?       @unique
+  reversalOf     Transaction?  @relation("Reversal", fields: [reversalOfId], references: [id])
+  reversedBy     Transaction?  @relation("Reversal")
+  reversalReason String?
+
+  receiptEmailedAt DateTime?                    // null on COMPLETED online/manual = retry by cron
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  contributions Contribution[]
+  ledgerEntries LedgerEntry[]
+  attachments   Attachment[]
+
+  @@index([fundId, occurredOn])
+  @@index([memberUserId, createdAt])
+  @@index([kind, status])
+}
+
+model Attachment {
+  id            String      @id @default(cuid())
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  publicId      String                         // Cloudinary authenticated asset
+  fileName      String?
+  mimeType      String?
+  createdAt     DateTime    @default(now())
+}
+
+// One row per month paid. Month is "paid" when SUM(amount) over COMPLETED rows >= feeDue.
+// feeDue is copied from the first payment row for that month, so fee changes never alter months already started.
+model Contribution {
+  id            String      @id @default(cuid())
+  memberUserId  String
+  member        User        @relation(fields: [memberUserId], references: [id], onDelete: Restrict)
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  periodMonth   DateTime    @db.Date
+  amount        Decimal     @db.Decimal(12, 2)
+  feeDue        Decimal     @db.Decimal(12, 2)
+  createdAt     DateTime    @default(now())
+
+  @@index([memberUserId, periodMonth])
+}
+
+// Append-only fund ledger (single entry per fund movement).
+// FUND_CLOSURE_TRANSFER writes two entries: DEBIT temp fund, CREDIT General.
+model LedgerEntry {
+  id            String          @id @default(cuid())
+  transactionId String
+  transaction   Transaction     @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  fundId        String
+  fund          Fund            @relation(fields: [fundId], references: [id])
+  direction     LedgerDirection
+  amount        Decimal         @db.Decimal(12, 2)   // always positive
+  memberUserId  String?
+  entryDate     DateTime        @db.Date
+  description   String
+  createdAt     DateTime        @default(now())
+
+  @@index([fundId, entryDate])
+  @@index([memberUserId, entryDate])
+}
+
+model Counter {                 // keys: "receipt:2026", "member:2026"
+  key  String @id
+  last Int    @default(0)
+}
+
+model Settings {                // non-secret: org name, address, contact, bank details, payment instructions
+  key         String   @id
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String?
+  oldData    Json?
+  newData    Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+}
+
+// ===== CMS (English only) =====
+// SiteContent keys: mission, vision, about_history, footer, donate_intro. isActive = publish toggle.
+model SiteContent {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  title     String?
+  content   Json
+  isActive  Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+}
+
+model HeroSlide {
+  id          String   @id @default(cuid())
+  imageUrl    String
+  headline    String?
+  subHeadline String?
+  ctaText     String?
+  ctaLink     String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)       // per-slide publish toggle
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model WorkCategory {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  slug      String   @unique
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  workItems WorkItem[]
+}
+
+model WorkItem {
+  id          String       @id @default(cuid())
+  categoryId  String
+  category    WorkCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  title       String
+  slug        String       @unique
+  description String
+  imageUrl    String?
+  date        DateTime
+  isFeatured  Boolean      @default(false)
+  isActive    Boolean      @default(true)
+  sortOrder   Int          @default(0)
+  externalLink String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model TeamMember {
+  id        String   @id @default(cuid())
+  name      String
+  role      String
+  bio       String?
+  imageUrl  String?
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CoreValue {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  iconName    String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model SeoSetting {
+  id              String   @id @default(cuid())
+  pagePath        String   @unique
+  metaTitle       String?
+  metaDescription String?
+  ogTitle         String?
+  ogDescription   String?
+  ogImageUrl      String?
+  canonicalUrl    String?
+  robotsMeta      String?
+  structuredData  Json?
+  updatedAt       DateTime @updatedAt
+}
