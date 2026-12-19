@@ -1,6 +1,6 @@
 import { PrismaClient, Prisma, TransactionKind, TransactionStatus, LedgerDirection, FundType, FundStatus, FeeKind, MemberStatus, MembershipStatus } from '@prisma/client';
 import { prisma } from './prisma';
-import { getDhakaMonthStart, formatDhakaDate } from './dates';
+import { getDhakaMonthStart, formatDhakaDate, getDhakaToday } from './dates';
 import { generateReceiptNumber, generateMemberId } from './utils';
 
 const client = prisma as PrismaClient;
@@ -51,19 +51,21 @@ export async function getZakatFundId(): Promise<string> {
 }
 
 export async function getFundBalance(fundId: string): Promise<number> {
-  const result = await client.ledgerEntry.aggregate({
-    where: { fundId },
-    _sum: { amount: true },
-  });
-  const credits = await client.ledgerEntry.aggregate({
-    where: { fundId, direction: 'CREDIT' },
-    _sum: { amount: true },
-  });
-  const debits = await client.ledgerEntry.aggregate({
-    where: { fundId, direction: 'DEBIT' },
-    _sum: { amount: true },
-  });
-  return Number(credits._sum.amount ?? 0) - Number(debits._sum.amount ?? 0);
+  const result = await client.$queryRaw<[{ balance: Prisma.Decimal }]>`
+    SELECT COALESCE(SUM(CASE WHEN direction = 'CREDIT' THEN amount ELSE -amount END), 0) as balance
+    FROM "LedgerEntry"
+    WHERE "fundId" = ${fundId}
+  `;
+  return Number(result[0]?.balance ?? 0);
+}
+
+export async function getFundBalanceLocked(tx: Prisma.TransactionClient, fundId: string): Promise<number> {
+  const result = await tx.$queryRaw<[{ balance: Prisma.Decimal }]>`
+    SELECT COALESCE(SUM(CASE WHEN direction = 'CREDIT' THEN amount ELSE -amount END), 0) as balance
+    FROM "LedgerEntry"
+    WHERE "fundId" = ${fundId}
+  `;
+  return Number(result[0]?.balance ?? 0);
 }
 
 export async function isMemberActiveForMonth(memberUserId: string, month: Date): Promise<boolean> {
@@ -122,6 +124,44 @@ export async function getMembershipFeePaid(memberUserId: string): Promise<boolea
     select: { membershipFeeTxId: true },
   });
   return !!profile?.membershipFeeTxId;
+}
+
+export async function getMemberMonthlySummary(memberUserId: string, fromMonth: Date, toMonth: Date): Promise<{
+  month: string;
+  feeDue: number;
+  paid: number;
+  status: 'PAID' | 'PARTIAL' | 'DUE';
+}[]> {
+  const months: Date[] = [];
+  let current = getDhakaMonthStart(fromMonth);
+  const end = getDhakaMonthStart(toMonth);
+  
+  while (current <= end) {
+    months.push(new Date(current));
+    current.setMonth(current.getMonth() + 1);
+  }
+  
+  const results = [];
+  for (const month of months) {
+    const isActive = await isMemberActiveForMonth(memberUserId, month);
+    if (!isActive) continue;
+    
+    const feeDue = await getMonthlyFeeDue(memberUserId, month);
+    const paid = await getMonthlyPaidAmount(memberUserId, month);
+    
+    let status: 'PAID' | 'PARTIAL' | 'DUE' = 'DUE';
+    if (paid >= feeDue) status = 'PAID';
+    else if (paid > 0) status = 'PARTIAL';
+    
+    results.push({
+      month: formatDhakaDate(month),
+      feeDue,
+      paid,
+      status,
+    });
+  }
+  
+  return results;
 }
 
 export async function createContributionRows(
@@ -340,7 +380,7 @@ export async function recordExpense(
     if (fund.status !== 'ACTIVE') throw new Error('Fund not active');
     if (fund.type === 'ZAKAT') throw new Error('Cannot record expense on Zakat fund');
     
-    const balance = await getFundBalance(params.fundId);
+    const balance = await getFundBalanceLocked(tx, params.fundId);
     if (balance < params.amount) throw new Error('Insufficient fund balance');
     
     const transaction = await tx.transaction.create({
@@ -390,10 +430,10 @@ export async function recordDistribution(
   return await client.$transaction(async (tx) => {
     const fund = await tx.fund.findUniqueOrThrow({ where: { id: params.fundId } });
     if (fund.status !== 'ACTIVE') throw new Error('Fund not active');
-    if (fund.type === 'ZAKAT' && params.amount > 0) {
+    if (fund.type === 'ZAKAT') {
     }
     
-    const balance = await getFundBalance(params.fundId);
+    const balance = await getFundBalanceLocked(tx, params.fundId);
     if (balance < params.amount) throw new Error('Insufficient fund balance');
     
     const transaction = await tx.transaction.create({
@@ -446,7 +486,7 @@ export async function reverseTransaction(
     if (original.kind === 'FUND_CLOSURE_TRANSFER') return { success: false, error: 'Cannot reverse fund closure transfer' };
     
     if (original.kind === 'DONATION' || original.kind === 'MEMBERSHIP_FEE' || original.kind === 'MONTHLY_CONTRIBUTION') {
-      const balance = await getFundBalance(original.fundId);
+      const balance = await getFundBalanceLocked(tx, original.fundId);
       if (balance < Number(original.amount)) {
         return { success: false, error: 'Reversal would overdraw fund' };
       }
@@ -538,7 +578,7 @@ export async function closeTemporaryFund(
     if (fund.type !== 'TEMPORARY') return { success: false, error: 'Only temporary funds can be closed' };
     if (fund.status === 'CLOSED') return { success: false, error: 'Fund already closed' };
     
-    const balance = await getFundBalance(fundId);
+    const balance = await getFundBalanceLocked(tx, fundId);
     if (balance > 0) {
       const generalFundId = await getGeneralFundId();
       
