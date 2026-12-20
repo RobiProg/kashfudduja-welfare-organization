@@ -3,6 +3,7 @@ import { feeSettingSchema } from '@/lib/validations';
 import { prisma } from '@/lib/prisma';
 import { createAuditLog, AuditActions } from '@/lib/audit';
 import { auth } from '@/lib/auth';
+import { parseDhakaDate } from '@/lib/dates';
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<NextResponse> {
   try {
@@ -20,7 +21,13 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const feeSetting = await prisma.feeSetting.update({
       where: { id },
-      data: validated,
+      data: {
+        ...(validated.kind !== undefined ? { kind: validated.kind } : {}),
+        ...(validated.amount !== undefined ? { amount: validated.amount } : {}),
+        ...(validated.effectiveFrom !== undefined
+          ? { effectiveFrom: parseDhakaDate(validated.effectiveFrom) }
+          : {}),
+      },
     });
 
     await createAuditLog({

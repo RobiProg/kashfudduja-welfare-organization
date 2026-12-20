@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { membershipStatusQuerySchema } from '@/lib/validations';
 import { prisma } from '@/lib/prisma';
+import { hashSecureToken } from '@/lib/utils';
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
   try {
@@ -9,8 +10,9 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     const token = searchParams.get('token');
 
     if (token) {
+      const tokenHash = hashSecureToken(token);
       const application = await prisma.membershipApplication.findUnique({
-        where: { statusTokenHash: token },
+        where: { statusTokenHash: tokenHash },
         select: {
           status: true,
           fullName: true,

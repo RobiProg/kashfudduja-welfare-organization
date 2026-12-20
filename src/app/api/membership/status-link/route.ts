@@ -1,6 +1,9 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
+import { hashSecureToken } from '@/lib/utils';
+import { sendStatusLinkEmail } from '@/lib/email';
 
 const schema = z.object({ email: z.string().email().toLowerCase() });
 
@@ -17,6 +20,16 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     if (!application) {
       return NextResponse.json({ success: true });
     }
+
+    const token = crypto.randomUUID();
+    const tokenHash = hashSecureToken(token);
+
+    await prisma.membershipApplication.update({
+      where: { id: application.id },
+      data: { statusTokenHash: tokenHash },
+    });
+
+    await sendStatusLinkEmail(email, token);
 
     return NextResponse.json({ success: true });
   } catch (error) {
