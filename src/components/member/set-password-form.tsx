@@ -2,13 +2,14 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PasswordInput } from '@/components/ui/input';
+import { FormField } from '@/components/ui/form-field';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import Link from 'next/link';
-import { Toast, ToastClose, ToastDescription, ToastProvider, ToastTitle, ToastViewport } from '@/components/ui/toast';
 import { useToast } from '@/components/ui/use-toast';
+import { BackButton } from '@/components/ui/back-button';
 
 interface SetPasswordFormProps {
   token: string;
@@ -50,9 +51,12 @@ export function SetPasswordForm({ token }: SetPasswordFormProps) {
       const response = await fetch('/api/auth/set-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, password: formData.password }),
+        body: JSON.stringify({
+          token,
+          password: formData.password,
+          confirmPassword: formData.confirmPassword,
+        }),
       });
-
       const data = await response.json();
 
       if (!response.ok) {
@@ -76,58 +80,71 @@ export function SetPasswordForm({ token }: SetPasswordFormProps) {
   };
 
   return (
-    <div className="container mx-auto px-4 py-12 max-w-md">
-      <div className="text-center mb-8">
-        <h1 className="text-3xl font-bold">Set Password</h1>
-        <p className="text-muted-foreground mt-2">Create your account password</p>
-      </div>
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-12">
+      <div className="w-full max-w-md space-y-6">
+        <BackButton fallbackHref="/login" label="Back to login" />
+        <div className="space-y-1.5">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Set password</h1>
+          <p className="text-sm text-slate-600">Create your account password</p>
+        </div>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="border-b border-slate-100 pb-4">
           <CardTitle>Create Password</CardTitle>
+          <CardDescription>Choose a strong password of at least 8 characters.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-4 pt-6">
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <Label htmlFor="password">New Password</Label>
-              <Input
+            <FormField
+              label="New Password"
+              htmlFor="password"
+              required
+              hint="Minimum 8 characters."
+            >
+              <PasswordInput
                 id="password"
-                type="password"
+                leadingIcon={<Lock className="h-4 w-4" />}
                 value={formData.password}
                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                 required
                 placeholder="••••••••"
                 minLength={8}
               />
-            </div>
-            <div>
-              <Label htmlFor="confirmPassword">Confirm Password</Label>
-              <Input
+            </FormField>
+            <FormField
+              label="Confirm Password"
+              htmlFor="confirmPassword"
+              required
+              error={
+                formData.confirmPassword && formData.password !== formData.confirmPassword
+                  ? 'Passwords do not match'
+                  : undefined
+              }
+            >
+              <PasswordInput
                 id="confirmPassword"
-                type="password"
+                leadingIcon={<Lock className="h-4 w-4" />}
+                error={Boolean(formData.confirmPassword && formData.password !== formData.confirmPassword)}
                 value={formData.confirmPassword}
                 onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
                 required
                 placeholder="••••••••"
                 minLength={8}
               />
-            </div>
-            <Button type="submit" className="w-full" disabled={isLoading}>
+            </FormField>
+            <Button type="submit" className="w-full h-10.5 font-semibold" disabled={isLoading}>
               {isLoading ? 'Setting...' : 'Set Password'}
             </Button>
           </form>
 
-          <div className="text-center text-sm">
-            <Link href="/login" className="text-primary hover:underline">
+          <div className="pt-2 border-t border-slate-100 text-center text-sm">
+            <Link href="/login" className="text-emerald-700 hover:underline font-medium">
               Back to Login
             </Link>
           </div>
         </CardContent>
       </Card>
-
-      <ToastProvider>
-        <ToastViewport />
-      </ToastProvider>
+      </div>
     </div>
   );
 }

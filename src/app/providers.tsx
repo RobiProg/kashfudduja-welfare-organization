@@ -1,15 +1,13 @@
 "use client";
 
 import { SessionProvider } from 'next-auth/react';
-import { ToastProvider } from '@/components/ui/toast';
+import { Toaster } from '@/components/ui/toaster';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <SessionProvider>
       {children}
-      <ToastProvider>
-        <div id="toast-viewport" />
-      </ToastProvider>
+      <Toaster />
     </SessionProvider>
   );
 }

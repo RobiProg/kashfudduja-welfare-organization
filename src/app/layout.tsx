@@ -1,13 +1,23 @@
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import { Open_Sans, Playfair_Display } from 'next/font/google';
 import './globals.css';
 import { Providers } from './providers';
 
-const inter = Inter({ subsets: ['latin'] });
+const openSans = Open_Sans({
+  subsets: ['latin'],
+  variable: '--font-open-sans',
+  weight: ['400', '500', '600', '700'],
+});
+
+const playfair = Playfair_Display({
+  subsets: ['latin'],
+  variable: '--font-playfair',
+  weight: ['600', '700'],
+});
 
 export const metadata: Metadata = {
-  title: 'Kashfudduja Welfare Organization',
-  description: 'Serving humanity with compassion through charitable programs',
+  title: 'KWOMS — Kashfudduja Welfare Organization',
+  description: 'Serving humanity with compassion through transparent charitable stewardship.',
 };
 
 export default function RootLayout({
@@ -16,8 +26,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
-      <body className={inter.className}>
+    <html
+      lang="en"
+      className={`${openSans.variable} ${playfair.variable}`}
+    >
+      <body className="min-h-screen bg-background text-foreground antialiased">
         <Providers>{children}</Providers>
       </body>
     </html>
