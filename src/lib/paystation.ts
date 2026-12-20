@@ -1,54 +1,43 @@
-const PAYSTATION_API_URL = process.env.PAYSTATION_SANDBOX === 'true'
-  ? 'https://sandbox.paystation.com.bd/api'
-  : 'https://api.paystation.com.bd/api';
+function getBaseUrl(): string {
+  const custom = process.env.PAYSTATION_BASE_URL?.trim();
+  if (custom) return custom.replace(/\/+$/, '');
+  return process.env.PAYSTATION_SANDBOX === 'true'
+    ? 'https://sandbox.paystation.com.bd'
+    : 'https://api.paystation.com.bd';
+}
 
-const STORE_ID = process.env.PAYSTATION_STORE_ID!;
-const API_KEY = process.env.PAYSTATION_API_KEY!;
-
-interface PaystationInitiateRequest {
-  store_id: string;
-  tran_id: string;
-  amount: number;
-  currency: string;
-  success_url: string;
-  fail_url: string;
-  cancel_url: string;
-  ipn_url: string;
-  cus_name: string;
-  cus_email: string;
-  cus_phone: string;
-  cus_add1: string;
-  cus_city: string;
-  cus_country: string;
-  shipping_method: string;
-  product_name: string;
-  product_category: string;
-  product_profile: string;
+function getCredentials() {
+  const merchantId = (
+    process.env.PAYSTATION_MERCHANT_ID ||
+    process.env.PAYSTATION_STORE_ID ||
+    ''
+  ).trim();
+  const password = (
+    process.env.PAYSTATION_PASSWORD ||
+    process.env.PAYSTATION_API_KEY ||
+    ''
+  ).trim();
+  return { merchantId, password };
 }
 
 interface PaystationInitiateResponse {
-  status: 'SUCCESS' | 'FAILED';
-  gateway_url?: string;
-  sessionkey?: string;
+  status_code?: string | number;
+  status?: string;
   message?: string;
+  payment_url?: string;
+  gateway_url?: string;
+  invoice_number?: string;
+  payment_amount?: string | number;
 }
 
-interface PaystationVerifyResponse {
-  status: 'VALID' | 'INVALID' | 'FAILED';
+export interface PaystationVerifyResponse {
+  status: 'VALID' | 'PENDING' | 'FAILED';
   tran_id: string;
+  trx_id: string;
   amount: number;
   currency: string;
-  card_type?: string;
-  card_issuer?: string;
-  card_brand?: string;
-  card_issuer_country?: string;
-  currency_amount?: number;
-  currency_type?: string;
-  currency_rate?: number;
-  verify_sign?: string;
-  verify_key?: string;
-  risk_level?: string;
-  risk_title?: string;
+  payment_method?: string;
+  raw?: unknown;
 }
 
 export async function initiatePayment(params: {
@@ -61,78 +50,114 @@ export async function initiatePayment(params: {
   customerAddress: string;
   productName: string;
   successUrl: string;
-  failUrl: string;
-  cancelUrl: string;
-  ipnUrl: string;
+  failUrl?: string;
+  cancelUrl?: string;
+  ipnUrl?: string;
 }): Promise<{ gatewayUrl: string; sessionKey: string }> {
-  const requestBody: PaystationInitiateRequest = {
-    store_id: STORE_ID,
-    tran_id: params.tranId,
-    amount: params.amount,
+  const baseUrl = getBaseUrl();
+  const { merchantId, password } = getCredentials();
+
+  if (!merchantId || !password) {
+    throw new Error('Paystation credentials are not configured');
+  }
+
+  const requestBody = {
+    merchantId,
+    password,
+    invoice_number: params.tranId,
     currency: params.currency,
-    success_url: params.successUrl,
-    fail_url: params.failUrl,
-    cancel_url: params.cancelUrl,
-    ipn_url: params.ipnUrl,
-    cus_name: params.customerName,
-    cus_email: params.customerEmail,
-    cus_phone: params.customerPhone,
-    cus_add1: params.customerAddress,
-    cus_city: 'Dhaka',
-    cus_country: 'Bangladesh',
-    shipping_method: 'NO',
-    product_name: params.productName,
-    product_category: 'Donation',
-    product_profile: 'general',
+    payment_amount: String(params.amount),
+    reference: params.tranId,
+    cust_name: params.customerName || 'Donor',
+    cust_phone: params.customerPhone || '01700000000',
+    cust_email: params.customerEmail || 'donor@kashfudduja.org',
+    cust_address: params.customerAddress || 'Dhaka, Bangladesh',
+    callback_url: params.successUrl,
+    checkout_items: params.productName,
   };
 
-  const response = await fetch(`${PAYSTATION_API_URL}/initiate`, {
+  const response = await fetch(`${baseUrl}/initiate-payment`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': `Basic ${Buffer.from(`${STORE_ID}:${API_KEY}`).toString('base64')}`,
+      Accept: 'application/json',
     },
     body: JSON.stringify(requestBody),
   });
 
-  const data: PaystationInitiateResponse = await response.json();
+  const data = (await response.json()) as PaystationInitiateResponse;
+  const paymentUrl = data.payment_url || data.gateway_url;
+  const ok =
+    (String(data.status_code) === '200' || data.status?.toLowerCase() === 'success') &&
+    Boolean(paymentUrl);
 
-  if (data.status !== 'SUCCESS' || !data.gateway_url || !data.sessionkey) {
-    throw new Error(data.message || 'Payment initiation failed');
+  if (!ok || !paymentUrl) {
+    throw new Error(data.message || 'Paystation payment initiation failed');
   }
 
   return {
-    gatewayUrl: data.gateway_url,
-    sessionKey: data.sessionkey,
+    gatewayUrl: paymentUrl,
+    sessionKey: data.invoice_number || params.tranId,
   };
 }
 
-export async function verifyPayment(sessionKey: string): Promise<PaystationVerifyResponse> {
-  const response = await fetch(`${PAYSTATION_API_URL}/verify`, {
+export async function queryPayment(tranId: string): Promise<PaystationVerifyResponse> {
+  const baseUrl = getBaseUrl();
+  const { merchantId } = getCredentials();
+
+  if (!merchantId) {
+    throw new Error('Paystation merchantId is not configured');
+  }
+
+  const response = await fetch(`${baseUrl}/transaction-status`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': `Basic ${Buffer.from(`${STORE_ID}:${API_KEY}`).toString('base64')}`,
+      Accept: 'application/json',
+      merchantId,
     },
-    body: JSON.stringify({ sessionkey: sessionKey }),
+    body: JSON.stringify({ invoice_number: tranId }),
   });
 
-  const data: PaystationVerifyResponse = await response.json();
-  return data;
+  const json = (await response.json()) as {
+    status_code?: string | number;
+    status?: string;
+    message?: string;
+    data?: {
+      invoice_number?: string;
+      trx_status?: string;
+      trx_id?: string;
+      payment_amount?: string | number;
+      request_amount?: string | number;
+      payment_method?: string;
+    };
+  };
+
+  const trxStatus = json.data?.trx_status?.toLowerCase() || '';
+  const invoice = json.data?.invoice_number || tranId;
+  const trxId = json.data?.trx_id || invoice;
+  const amount = Number(json.data?.payment_amount ?? json.data?.request_amount ?? 0);
+
+  let status: 'VALID' | 'PENDING' | 'FAILED' = 'FAILED';
+  if (trxStatus === 'successful' || trxStatus === 'success' || trxStatus === 'valid') {
+    status = 'VALID';
+  } else if (trxStatus === 'processing' || trxStatus === 'pending' || trxStatus === 'initiated') {
+    status = 'PENDING';
+  }
+
+  return {
+    status,
+    tran_id: invoice,
+    trx_id: trxId,
+    amount,
+    currency: 'BDT',
+    payment_method: json.data?.payment_method,
+    raw: json,
+  };
 }
 
-export async function queryPayment(tranId: string): Promise<PaystationVerifyResponse> {
-  const response = await fetch(`${PAYSTATION_API_URL}/query`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Basic ${Buffer.from(`${STORE_ID}:${API_KEY}`).toString('base64')}`,
-    },
-    body: JSON.stringify({ tran_id: tranId }),
-  });
-
-  const data: PaystationVerifyResponse = await response.json();
-  return data;
+export async function verifyPayment(invoiceOrSession: string): Promise<PaystationVerifyResponse> {
+  return queryPayment(invoiceOrSession);
 }
 
 export function isPaymentSuccessful(verifyResponse: PaystationVerifyResponse): boolean {
@@ -141,9 +166,9 @@ export function isPaymentSuccessful(verifyResponse: PaystationVerifyResponse): b
 
 export function getReturnUrls(baseUrl: string) {
   return {
-    successUrl: `${baseUrl}/payments/return?status=success`,
-    failUrl: `${baseUrl}/payments/return?status=failed`,
-    cancelUrl: `${baseUrl}/payments/return?status=cancelled`,
+    successUrl: `${baseUrl}/payments/return`,
+    failUrl: `${baseUrl}/payments/return`,
+    cancelUrl: `${baseUrl}/payments/return`,
     ipnUrl: `${baseUrl}/api/payments/webhook`,
   };
 }
