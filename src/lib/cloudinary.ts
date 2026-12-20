@@ -14,6 +14,7 @@ export interface UploadOptions {
   maxSizeMB?: number;
   allowedFormats?: string[];
   folder?: string;
+  tags?: string[];
 }
 
 const uploadConfigs: Record<UploadType, UploadOptions> = {
@@ -46,6 +47,8 @@ export async function uploadToCloudinary(
   options: UploadOptions,
   publicId?: string
 ): Promise<{ publicId: string; url: string; format: string; width: number; height: number }> {
+  const isPublicAsset = options.type === 'cms';
+
   return new Promise((resolve, reject) => {
     const uploadStream = cloudinary.uploader.upload_stream(
       {
@@ -54,8 +57,9 @@ export async function uploadToCloudinary(
         resource_type: 'auto',
         allowed_formats: options.allowedFormats,
         max_file_size: (options.maxSizeMB ?? 10) * 1024 * 1024,
-        type: 'authenticated',
-        access_mode: 'authenticated',
+        type: isPublicAsset ? 'upload' : 'authenticated',
+        access_mode: isPublicAsset ? 'public' : 'authenticated',
+        tags: options.tags,
       },
       (error, result) => {
         if (error || !result) {
@@ -75,9 +79,12 @@ export async function uploadToCloudinary(
   });
 }
 
-export async function deleteFromCloudinary(publicId: string): Promise<boolean> {
+export async function deleteFromCloudinary(
+  publicId: string,
+  deliveryType: 'upload' | 'authenticated' = 'authenticated'
+): Promise<boolean> {
   try {
-    await cloudinary.uploader.destroy(publicId, { type: 'authenticated' });
+    await cloudinary.uploader.destroy(publicId, { type: deliveryType });
     return true;
   } catch (error) {
     console.error('Cloudinary delete failed:', error);
@@ -85,16 +92,28 @@ export async function deleteFromCloudinary(publicId: string): Promise<boolean> {
   }
 }
 
-export function getSignedUrl(publicId: string, expiresIn: number = 3600): string {
-  return cloudinary.utils.private_download_url(publicId, 'attachment', {
+export function getSignedUrl(
+  publicId: string,
+  expiresIn: number = 3600,
+  options?: { format?: string; resourceType?: 'image' | 'raw' | 'video'; attachment?: boolean }
+): string {
+  const format = options?.format ?? '';
+  return cloudinary.utils.private_download_url(publicId, format, {
+    type: 'authenticated',
+    resource_type: options?.resourceType ?? 'image',
+    attachment: options?.attachment ?? false,
     expires_at: Math.floor(Date.now() / 1000) + expiresIn,
   });
 }
 
-export function getAuthenticatedUrl(publicId: string): string {
+export function getAuthenticatedUrl(
+  publicId: string,
+  resourceType: 'image' | 'raw' | 'video' = 'image'
+): string {
   return cloudinary.url(publicId, {
     type: 'authenticated',
     sign_url: true,
-    resource_type: 'auto',
+    secure: true,
+    resource_type: resourceType,
   });
 }

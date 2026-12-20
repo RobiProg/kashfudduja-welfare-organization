@@ -37,9 +37,7 @@ async function main() {
   console.log('Zakat Fund:', zakatFund.id);
 
   // 3. Create FeeSettings
-  const now = new Date();
-  now.setDate(1);
-  now.setHours(0, 0, 0, 0);
+  const now = new Date('2024-01-01T00:00:00Z');
 
   const monthlyFee = await prisma.feeSetting.upsert({
     where: { kind_effectiveFrom: { kind: FeeKind.MONTHLY_CONTRIBUTION, effectiveFrom: now } },

@@ -2,7 +2,11 @@ const { Pool } = require('pg');
 const fs = require('fs');
 const path = require('path');
 
-const DIRECT_URL = process.env.DIRECT_URL || 'postgresql://neondb_owner:npg_C5WoN4KvXbMO@ep-lingering-shadow-biae94uc.c-5.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require';
+const DIRECT_URL = process.env.DIRECT_URL;
+if (!DIRECT_URL) {
+  console.error('Error: DIRECT_URL environment variable is required.');
+  process.exit(1);
+}
 
 const pool = new Pool({
   connectionString: DIRECT_URL,

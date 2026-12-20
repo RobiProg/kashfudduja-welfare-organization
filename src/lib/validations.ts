@@ -8,6 +8,9 @@ export const membershipApplicationSchema = z.object({
   nidNumber: z.string().min(10).max(20),
   occupation: z.string().min(2).max(100),
   reason: z.string().max(1000).optional(),
+  nidPhotoPublicId: z.string().max(255).optional(),
+  photoPublicId: z.string().max(255).optional(),
+  turnstileToken: z.string().optional(),
 });
 
 export const membershipStatusQuerySchema = z.object({
@@ -21,9 +24,11 @@ export const loginSchema = z.object({
 
 export const forgotPasswordSchema = z.object({
   email: z.string().email().toLowerCase(),
+  turnstileToken: z.string().optional(),
 });
 
 export const setPasswordSchema = z.object({
+  token: z.string().min(1),
   password: z.string().min(8).max(100),
   confirmPassword: z.string().min(8).max(100),
 }).refine((data) => data.password === data.confirmPassword, {
@@ -40,14 +45,21 @@ export const donationSchema = z.object({
   isAnonymous: z.boolean().default(false),
   method: z.enum(['PAYSTATION', 'CASH', 'BANK_TRANSFER', 'MOBILE_BANKING']),
   idempotencyKey: z.string().uuid(),
+  turnstileToken: z.string().optional(),
 });
 
-export const monthlyContributionSchema = z.object({
-  months: z.array(z.string().regex(/^\d{4}-\d{2}$/)).min(1).max(24),
-  amount: z.number().positive(),
-  method: z.enum(['PAYSTATION', 'CASH', 'BANK_TRANSFER', 'MOBILE_BANKING']),
-  idempotencyKey: z.string().uuid(),
-});
+export const monthlyContributionSchema = z
+  .object({
+    months: z.array(z.string().regex(/^\d{4}-\d{2}$/)).max(24).default([]),
+    extraAmount: z.number().min(0).max(1000000).default(0),
+    extraFundId: z.string().cuid().optional(),
+    amount: z.number().positive().max(1000000),
+    method: z.enum(['PAYSTATION', 'CASH', 'BANK_TRANSFER', 'MOBILE_BANKING']),
+    idempotencyKey: z.string().uuid(),
+  })
+  .refine((data) => data.months.length > 0 || data.extraAmount > 0, {
+    message: 'Select at least one month or enter an extra amount to pay',
+  });
 
 export const recordPaymentSchema = z.object({
   kind: z.enum(['MONTHLY_CONTRIBUTION', 'MEMBERSHIP_FEE', 'DONATION']),
@@ -73,10 +85,22 @@ export const recordExpenseSchema = z.object({
   attachmentIds: z.array(z.string().cuid()).min(1),
 });
 
+export const ZAKAT_ASNAF_CATEGORIES = [
+  'FAQIR',
+  'MISKIN',
+  'AMIL',
+  'MUALLAF',
+  'RIQAB',
+  'GHARIMIN',
+  'FISABILILLAH',
+  'IBN_AS_SABIL',
+] as const;
+
 export const recordDistributionSchema = z.object({
   fundId: z.string().cuid(),
   amount: z.number().positive().max(1000000),
   beneficiaryName: z.string().min(2).max(100),
+  category: z.string().min(2).max(100).optional(),
   purpose: z.string().min(2).max(500),
   occurredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   attachmentIds: z.array(z.string().cuid()).min(1),
@@ -125,13 +149,14 @@ export const adminInviteSchema = z.object({
 
 export const adminPromoteSchema = z.object({
   userId: z.string().cuid(),
-  role: z.enum(['ADMIN']),
+  role: z.enum(['ADMIN', 'MEMBER']),
 });
 
 export const uploadTokenSchema = z.object({
   type: z.enum(['cms', 'applicant', 'attachment']),
   maxFiles: z.number().positive().max(5).optional(),
   maxSizeMB: z.number().positive().max(10).optional(),
+  turnstileToken: z.string().optional(),
 });
 
 export const paginationSchema = z.object({

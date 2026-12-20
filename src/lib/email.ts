@@ -1,10 +1,14 @@
 import { Resend } from 'resend';
 
 const fromEmail = process.env.EMAIL_FROM || 'noreply@kashfudduja.org';
-const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+export const appUrl =
+  process.env.NEXT_PUBLIC_APP_URL ||
+  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000');
 
-function getResend() {
-  return new Resend(process.env.RESEND_API_KEY);
+function getResend(): Resend | null {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  if (!apiKey) return null;
+  return new Resend(apiKey);
 }
 
 interface EmailOptions {
@@ -15,14 +19,24 @@ interface EmailOptions {
 }
 
 export async function sendEmail({ to, subject, html, text }: EmailOptions): Promise<boolean> {
+  const resend = getResend();
+  if (!resend) {
+    console.warn(`[Email skipped] RESEND_API_KEY is not configured. Intended recipient: ${to} | Subject: ${subject}`);
+    return false;
+  }
+
   try {
-    await getResend().emails.send({
+    const { error } = await resend.emails.send({
       from: fromEmail,
       to,
       subject,
       html,
       text: text || html.replace(/<[^>]*>/g, ''),
     });
+    if (error) {
+      console.error('Resend API error:', error);
+      return false;
+    }
     return true;
   } catch (error) {
     console.error('Email send failed:', error);
@@ -56,8 +70,8 @@ export async function sendApplicationApprovedEmail(
   setPasswordToken: string
 ): Promise<boolean> {
   const setPasswordLink = `${appUrl}/set-password/${setPasswordToken}`;
-  
-  return sendEmail({
+
+  const sent = await sendEmail({
     to: email,
     subject: 'Membership Approved - Welcome to Kashfudduja Welfare Organization',
     html: `
@@ -68,10 +82,16 @@ export async function sendApplicationApprovedEmail(
       <p>After setting your password, you can log in at <a href="${appUrl}/login">${appUrl}/login</a></p>
     `,
   });
+
+  if (!sent && process.env.NODE_ENV !== 'production') {
+    console.info(`[DEV PASSWORD SETUP LINK] Member (${email}): ${setPasswordLink}`);
+  }
+  return sent;
 }
 
 export async function sendApplicationRejectedEmail(
   email: string,
+  name: string,
   reason: string
 ): Promise<boolean> {
   return sendEmail({
@@ -79,9 +99,11 @@ export async function sendApplicationRejectedEmail(
     subject: 'Membership Application Update - Kashfudduja Welfare Organization',
     html: `
       <h2>Application Update</h2>
+      <p>Dear ${name},</p>
       <p>We regret to inform you that your membership application was not approved.</p>
       <p>Reason: ${reason}</p>
-      <p>You may reapply at any time by submitting a new application.</p>
+      <p>You may reapply at any time by submitting a new application.
+      </p>
     `,
   });
 }
@@ -129,8 +151,8 @@ export async function sendInviteEmail(
   role: string
 ): Promise<boolean> {
   const setPasswordLink = `${appUrl}/set-password/${setPasswordToken}`;
-  
-  return sendEmail({
+
+  const sent = await sendEmail({
     to: email,
     subject: `Invitation to join Kashfudduja Welfare Organization as ${role}`,
     html: `
@@ -140,6 +162,11 @@ export async function sendInviteEmail(
       <p>This link expires in 48 hours.</p>
     `,
   });
+
+  if (!sent && process.env.NODE_ENV !== 'production') {
+    console.info(`[DEV INVITE LINK] ${role} (${email}): ${setPasswordLink}`);
+  }
+  return sent;
 }
 
 export async function sendStatusLinkEmail(

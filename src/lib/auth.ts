@@ -1,9 +1,10 @@
 import NextAuth from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 import { prisma } from '@/lib/prisma';
-import { verifyTokenHash } from '@/lib/utils';
 import { loginSchema } from '@/lib/validations';
-import { createAuditLog, AuditActions } from '@/lib/audit';
+import { createAuditLog } from '@/lib/audit';
+import type { JWT } from 'next-auth/jwt';
+import type { Session, User } from 'next-auth';
 import bcrypt from 'bcryptjs';
 
 export const authOptions = {
@@ -67,14 +68,14 @@ export const authOptions = {
     }),
   ],
   callbacks: {
-    async jwt({ token, user }: { token: any; user: any }) {
+    async jwt({ token, user }: { token: JWT; user?: User }) {
       if (user) {
         token.id = user.id as string;
-        token.role = (user as { role: string }).role;
+        token.role = user.role;
       }
       return token;
     },
-    async session({ session, token }: { session: any; token: any }) {
+    async session({ session, token }: { session: Session; token: JWT }) {
       if (session.user) {
         session.user.id = token.id as string;
         session.user.role = token.role as string;
@@ -87,6 +88,7 @@ export const authOptions = {
     maxAge: 30 * 24 * 60 * 60,
   },
   secret: process.env.NEXTAUTH_SECRET,
+  trustHost: true,
 };
 
 export const { handlers, signIn, signOut, auth } = NextAuth(authOptions);

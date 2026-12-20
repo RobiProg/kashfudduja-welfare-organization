@@ -1,5 +1,6 @@
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import crypto from 'crypto';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -18,11 +19,15 @@ export function generateIdempotencyKey(): string {
 }
 
 export function hashToken(token: string): string {
-  return Buffer.from(token).toString('base64url');
+  return crypto.createHash('sha256').update(token).digest('hex');
 }
 
 export function verifyTokenHash(token: string, hash: string): boolean {
   return hashToken(token) === hash;
+}
+
+export function hashSecureToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
 }
 
 export function formatCurrency(amount: number | string): string {
