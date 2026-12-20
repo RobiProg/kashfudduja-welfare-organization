@@ -240,7 +240,7 @@ describe('Finance Core', () => {
 
   describe('Dhaka month edge cases', () => {
     it('should handle month boundaries correctly', async () => {
-      const { getMonthlyFeeDue, isMemberActiveForMonth } = await import('@/lib/finance');
+      const { getMonthlyFeeDue } = await import('@/lib/finance');
       
       const jan15 = new Date('2024-01-15T00:00:00+06:00');
       const feb1 = new Date('2024-02-01T00:00:00+06:00');

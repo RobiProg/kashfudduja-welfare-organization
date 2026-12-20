@@ -1,68 +1,54 @@
-import Link from 'next/link';
-import { Button } from '@/components/ui/button';
-import { auth } from '@/lib/auth';
+"use client";
 
-export default async function AdminLayout({
+import { useSession } from 'next-auth/react';
+import { PortalHeader, type NavLinkItem } from '@/components/layout/portal-header';
+
+const ADMIN_LINKS: NavLinkItem[] = [
+  { href: '/admin/dashboard', label: 'Dashboard', icon: 'dashboard' },
+  { href: '/admin/members', label: 'Members', icon: 'members' },
+  { href: '/admin/applications', label: 'Applications', icon: 'applications' },
+  { href: '/admin/admins', label: 'Admins', icon: 'admins' },
+  { href: '/admin/funds', label: 'Funds', icon: 'funds' },
+  { href: '/admin/finance', label: 'Finance', icon: 'finance' },
+  { href: '/admin/audit-log', label: 'Audit Log', icon: 'audit-log' },
+  { href: '/admin/cms', label: 'CMS', icon: 'cms' },
+  { href: '/admin/settings', label: 'Settings', icon: 'settings' },
+];
+
+export default function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const session = await auth();
-  
-  if (!session?.user || session.user.role !== 'ADMIN') {
-    return <div className="flex h-screen items-center justify-center">
-      <div className="text-center">
-        <p className="text-muted-foreground">Access denied</p>
+  const { data: session, status } = useSession();
+
+  if (status === 'loading') {
+    return (
+      <div className="flex h-screen items-center justify-center bg-slate-50">
+        <p className="text-sm text-slate-500">Loading workspace...</p>
       </div>
-    </div>;
+    );
+  }
+
+  if (!session?.user || session.user.role !== 'ADMIN') {
+    return (
+      <div className="flex h-screen items-center justify-center bg-slate-50">
+        <p className="text-sm text-slate-500">Access denied</p>
+      </div>
+    );
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="border-b bg-background sticky top-0 z-10">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <Link href="/admin/dashboard" className="text-lg font-bold text-primary">
-            Kashfudduja Admin
-          </Link>
-          <nav className="flex items-center gap-4">
-            <Link href="/admin/dashboard" className="text-sm font-medium hover:text-primary">
-              Dashboard
-            </Link>
-            <Link href="/admin/members" className="text-sm font-medium hover:text-primary">
-              Members
-            </Link>
-            <Link href="/admin/applications" className="text-sm font-medium hover:text-primary">
-              Applications
-            </Link>
-            <Link href="/admin/admins" className="text-sm font-medium hover:text-primary">
-              Admins
-            </Link>
-            <Link href="/admin/funds" className="text-sm font-medium hover:text-primary">
-              Funds
-            </Link>
-            <Link href="/admin/finance" className="text-sm font-medium hover:text-primary">
-              Finance
-            </Link>
-            <Link href="/admin/audit-log" className="text-sm font-medium hover:text-primary">
-              Audit Log
-            </Link>
-            <Link href="/admin/cms" className="text-sm font-medium hover:text-primary">
-              CMS
-            </Link>
-            <Link href="/admin/settings" className="text-sm font-medium hover:text-primary">
-              Settings
-            </Link>
-            <form action="/api/auth/signout" method="POST">
-              <Button type="submit" variant="ghost" size="sm">
-                Logout
-              </Button>
-            </form>
-          </nav>
-        </div>
-      </header>
-      <main className="flex-1 container mx-auto px-4 py-8">
-        {children}
-      </main>
-    </div>
+    <PortalHeader
+      brandHref="/admin/dashboard"
+      brandTitle="KWOMS"
+      portalLabel="Admin Console"
+      userName={session.user.name}
+      userEmail={session.user.email}
+      links={ADMIN_LINKS}
+      secondaryLink={{ href: '/', label: 'Public Site' }}
+    >
+      {children}
+    </PortalHeader>
   );
 }
