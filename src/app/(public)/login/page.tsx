@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { signIn } from 'next-auth/react';
 import { Lock, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,7 +12,6 @@ import { useToast } from '@/components/ui/use-toast';
 import { BackButton } from '@/components/ui/back-button';
 
 export default function LoginPage() {
-  const router = useRouter();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState({
@@ -32,31 +30,41 @@ export default function LoginPage() {
         redirect: false,
       });
 
-      if (result?.error) {
+      if (!result?.ok || result?.error) {
         throw new Error('Invalid email or password');
+      }
+
+      // Verify session cookie is active and read user role before navigating
+      let sessionUser: { role?: string } | null = null;
+      for (let i = 0; i < 5; i++) {
+        try {
+          const res = await fetch('/api/auth/session', {
+            cache: 'no-store',
+            credentials: 'same-origin',
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.user) {
+              sessionUser = data.user;
+              break;
+            }
+          }
+        } catch {
+          // retry briefly
+        }
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+
+      if (!sessionUser) {
+        throw new Error(
+          'Signed in, but your session cookie could not be verified. Check NEXTAUTH_SECRET and NEXTAUTH_URL in Vercel.'
+        );
       }
 
       toast({ title: 'Success', description: 'Logged in successfully' });
 
-      // Wait for session cookie to propagate, then read role
-      let role: string | undefined;
-      for (let i = 0; i < 5; i++) {
-        try {
-          const res = await fetch('/api/auth/session');
-          const data = await res.json();
-          if (data?.user?.role) {
-            role = data.user.role;
-            break;
-          }
-        } catch {
-          // ignore
-        }
-        await new Promise(resolve => setTimeout(resolve, 200));
-      }
-
-      const redirectUrl = role === 'ADMIN' ? '/admin/dashboard' : '/dashboard';
-      router.push(redirectUrl);
-      router.refresh();
+      const redirectUrl = sessionUser.role === 'ADMIN' ? '/admin/dashboard' : '/dashboard';
+      window.location.assign(redirectUrl);
     } catch (error) {
       toast({
         title: 'Error',

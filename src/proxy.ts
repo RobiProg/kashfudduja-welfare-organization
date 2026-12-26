@@ -1,18 +1,51 @@
-import { auth } from '@/lib/auth';
-import { evaluateRouteAccess } from '@/lib/route-guard';
+import type { NextRequest } from 'next/server';
+import { getToken } from 'next-auth/jwt';
+import { evaluateRouteAccess, isPublicRoute } from '@/lib/route-guard';
 
-export const proxy = auth((req) => {
+const authSecret = (process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET)?.trim();
+
+export async function proxy(req: NextRequest) {
+  const { pathname, search } = req.nextUrl;
+
+  if (isPublicRoute(pathname)) {
+    return evaluateRouteAccess({
+      pathname,
+      search,
+      url: req.url,
+      isLoggedIn: false,
+    });
+  }
+
+  let token: { role?: unknown } | null = null;
+  if (authSecret) {
+    const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
+    const isHttps =
+      process.env.VERCEL === '1' ||
+      forwardedProto === 'https' ||
+      req.nextUrl.protocol === 'https:';
+
+    try {
+      token = await getToken({
+        req,
+        secret: authSecret,
+        secureCookie: isHttps,
+      });
+    } catch {
+      token = null;
+    }
+  }
+
   return evaluateRouteAccess({
-    pathname: req.nextUrl.pathname,
-    search: req.nextUrl.search,
+    pathname,
+    search,
     url: req.url,
-    isLoggedIn: !!req.auth,
-    role: req.auth?.user?.role,
+    isLoggedIn: Boolean(token),
+    role: typeof token?.role === 'string' ? token.role : undefined,
   });
-});
+}
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|webp|svg|ico)$).*)',
+    '/((?!api/auth|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|webp|svg|ico)$).*)',
   ],
 };

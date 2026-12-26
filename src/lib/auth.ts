@@ -7,11 +7,15 @@ import type { JWT } from 'next-auth/jwt';
 import type { Session, User } from 'next-auth';
 import bcrypt from 'bcryptjs';
 
+export const authSecret = (process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET)?.trim();
+export const useSecureCookies = process.env.VERCEL === '1' ? true : undefined;
+
 export const authOptions = {
   pages: {
     signIn: '/login',
     error: '/login',
   },
+  ...(useSecureCookies !== undefined ? { useSecureCookies } : {}),
   providers: [
     Credentials({
       name: 'credentials',
@@ -87,7 +91,7 @@ export const authOptions = {
     strategy: 'jwt' as const,
     maxAge: 30 * 24 * 60 * 60,
   },
-  secret: process.env.NEXTAUTH_SECRET,
+  secret: authSecret,
   trustHost: true,
 };
 
