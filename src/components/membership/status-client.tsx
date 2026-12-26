@@ -118,7 +118,7 @@ export function MembershipStatusClient() {
   };
 
   return (
-    <div className="public-theme min-h-screen bg-secondary py-10 px-4">
+    <div className="flex-1 bg-secondary py-10 px-4">
       <div className="container mx-auto max-w-2xl space-y-6">
         <BackButton fallbackHref="/" label="Back to home" />
         <div>

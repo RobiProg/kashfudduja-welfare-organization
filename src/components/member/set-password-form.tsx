@@ -80,7 +80,7 @@ export function SetPasswordForm({ token }: SetPasswordFormProps) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-12">
+    <div className="flex-1 bg-secondary flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-md space-y-6">
         <BackButton fallbackHref="/login" label="Back to login" />
         <div className="space-y-1.5">

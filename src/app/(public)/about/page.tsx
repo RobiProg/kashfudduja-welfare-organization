@@ -34,7 +34,7 @@ export default async function AboutPage() {
   const settingsMap = Object.fromEntries(settingsRows.map((r) => [r.key, r.value]));
 
   return (
-    <div className="public-theme flex flex-col">
+    <div className="flex flex-col">
       <section className="border-b bg-secondary py-14 lg:py-20">
         <div className="container mx-auto px-4 max-w-5xl">
           <h1 className="text-4xl sm:text-5xl font-semibold text-foreground mb-4">About Kashfudduja Welfare</h1>

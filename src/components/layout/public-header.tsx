@@ -133,7 +133,12 @@ export function PublicHeader({
             ) : (
               <Link
                 href="/login"
-                className="px-3 py-1.5 text-sm font-semibold text-[#163322] hover:text-[#27793b] transition-colors"
+                className={cn(
+                  'px-3 py-1.5 rounded-md text-sm font-semibold transition-colors',
+                  isActive('/login')
+                    ? 'text-[#27793b] bg-[#eef4ef]'
+                    : 'text-[#163322] hover:text-[#27793b] hover:bg-[#f4f7f4]'
+                )}
               >
                 Sign in
               </Link>
@@ -211,7 +216,12 @@ export function PublicHeader({
               <Link
                 href="/login"
                 onClick={() => setMobileOpen(false)}
-                className="block px-3 py-2 rounded-md text-sm font-semibold text-[#163322] hover:bg-[#f4f7f4]"
+                className={cn(
+                  'block px-3 py-2 rounded-md text-sm font-semibold',
+                  isActive('/login')
+                    ? 'bg-[#eef4ef] text-[#27793b]'
+                    : 'text-[#163322] hover:bg-[#f4f7f4]'
+                )}
               >
                 Sign in
               </Link>

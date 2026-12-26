@@ -86,7 +86,7 @@ function PaymentReturnContent() {
   }, [sessionKey, shouldVerify, transactionId]);
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-12">
+    <div className="flex-1 bg-secondary flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-lg">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0">
@@ -144,7 +144,7 @@ function PaymentReturnContent() {
 
 export default function PaymentReturnPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-12 text-sm text-slate-600">Processing...</div>}>
+    <Suspense fallback={<div className="flex-1 bg-secondary flex items-center justify-center px-4 py-12 text-sm text-slate-600">Processing...</div>}>
       <PaymentReturnContent />
     </Suspense>
   );

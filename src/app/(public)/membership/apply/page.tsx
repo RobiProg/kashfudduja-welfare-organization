@@ -152,18 +152,10 @@ export default function MembershipApplyPage() {
   };
 
   return (
-    <div className="public-theme min-h-screen bg-secondary py-10 px-4">
+    <div className="flex-1 bg-secondary py-10 px-4">
       <div className="container mx-auto max-w-3xl">
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4">
           <BackButton fallbackHref="/" label="Back to home" />
-          <div className="flex gap-4">
-            <Link href="/" className="text-sm font-medium hover:text-primary">
-              Home
-            </Link>
-            <Link href="/login" className="text-sm font-medium hover:text-primary">
-              Sign in
-            </Link>
-          </div>
         </div>
         <div className="mb-8">
           <h1 className="text-3xl font-semibold mb-2">Apply for membership</h1>

@@ -48,7 +48,7 @@ export default async function PublicLayout({
         orgPhone={orgPhone}
         activeMemberCount={activeMembersCount}
       />
-      <main className="flex-1">{children}</main>
+      <main className="flex-1 flex flex-col">{children}</main>
       <footer className="bg-[#13261b] text-white/85 pt-14 pb-8">
         <div className="container mx-auto px-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-white/10">

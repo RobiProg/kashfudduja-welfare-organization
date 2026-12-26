@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function MembershipStatusPage() {
   return (
-    <Suspense fallback={<div className="container mx-auto px-4 py-12 max-w-2xl text-muted-foreground">Loading status...</div>}>
+    <Suspense fallback={<div className="flex-1 bg-secondary"><div className="container mx-auto px-4 py-12 max-w-2xl text-muted-foreground">Loading status...</div></div>}>
       <MembershipStatusClient />
     </Suspense>
   );

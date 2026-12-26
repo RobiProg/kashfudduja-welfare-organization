@@ -69,7 +69,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-12">
+    <div className="flex-1 bg-secondary flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-md space-y-6">
         <BackButton fallbackHref="/" label="Back to home" />
         <div>
